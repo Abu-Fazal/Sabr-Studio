@@ -221,25 +221,140 @@ The public interface is designed with an editorial aesthetic, utilizing generous
 ---
 
 <a name="06-admin-dashboard"></a>
-## 06. 🛠️ Admin Dashboard
+## 06. 🛠️ Administrative Operations Dashboard
 
-The administrative dashboard (`/admin`) is an integrated management environment protected by `ProtectedRoute.jsx`.
+<p align="center">
+  <img src="https://img.shields.io/badge/Sabr_Studio-Back_Office_Suite-101010?style=for-the-badge&logo=react&logoColor=white" alt="Back Office" />
+  <img src="https://img.shields.io/badge/Security-Zero_Trust_Protected-059669?style=for-the-badge&logo=auth0&logoColor=white" alt="Zero Trust" />
+  <img src="https://img.shields.io/badge/Architecture-Modular_SPA_Engine-2563EB?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Modular SPA" />
+  <img src="https://img.shields.io/badge/Detailed_Docs-docs/admin/-8B5CF6?style=for-the-badge&logo=gitbook&logoColor=white" alt="Admin Docs" />
+</p>
+
+The **Sabr Studio Administrative Operations Dashboard** is an enterprise-grade studio management back-office designed to govern all dynamic content, commerce pipelines, client consultations, and portfolio commissions. Operating inside the React SPA (`frontend/`) and powered by Express.js and MongoDB Atlas (`backend/`), the dashboard unites a synchronized 5-module workspace guarded by cryptographic session authentication and rate-limited API gateways.
 
 ```mermaid
-graph LR
-    AdminLogin["/admin/login"] -->|Authenticate| Dashboard["/admin (Overview)"]
-    Dashboard --> ProjectsTab["/admin/projects<br/>(CMS & DetailBlocks)"]
-    Dashboard --> RetailTab["/admin/retail<br/>(Inventory & Stock)"]
-    Dashboard --> OrdersTab["/admin/orders<br/>(Fulfillment & Tracking)"]
-    Dashboard --> EnquiriesTab["/admin/enquiries<br/>(Leads & Status)"]
+graph TD
+    AdminLogin["/admin/login<br/>(Bcrypt Auth & Rate Limiter)"] -->|Set HTTP-Only Cookie| AdminLayout["AdminLayout.jsx<br/>(Persistent Sidebar & Route Guard)"]
+    AdminLayout --> Overview["/admin<br/>(Studio Telemetry & 4 KPI Cards)"]
+    AdminLayout --> Projects["/admin/projects<br/>(Portfolio CMS & DetailBlocks Canvas)"]
+    AdminLayout --> Retail["/admin/retail<br/>(Editions Catalog & Stock Toggles)"]
+    AdminLayout --> Enquiries["/admin/enquiries<br/>(Client Consultation Lead Triage)"]
+    AdminLayout --> Orders["/admin/orders<br/>(E-Commerce Dispatch & Courier Tracking)"]
 ```
 
-### Dashboard Operational Capabilities
-- **Overview Analytics:** Real-time calculation of total studio revenue, confirmed order volume, active catalogue listings, and unhandled client leads (`GET /api/admin/stats`).
-- **Project CMS:** Visual management of portfolio projects with one-click publish/unpublish toggles.
-- **Inventory Controller:** Direct modification of product pricing, availability toggles, and physical stock counts.
-- **Order Tracking:** Update fulfillment states (`pending` $\rightarrow$ `confirmed` $\rightarrow$ `processing` $\rightarrow$ `shipped` $\rightarrow$ `delivered`) and assign courier tracking IDs.
-- **Enquiry Ledger:** Inbound inquiry triage with status tags (`new`, `contacted`, `pending`) and direct communication metadata.
+> [!NOTE]
+> **Complete Admin Documentation Suite:**
+> For exhaustive operational guides, Mermaid flowcharts, REST API contracts, and security audits, inspect the dedicated documentation suite:
+> - 📘 [Admin Dashboard Architectural Guide](file:///d:/OneDrive/Desktop/SabrStudio/docs/admin/ADMIN_DASHBOARD_GUIDE.md) — Layout, sidebar, mobile responsiveness, and shared state hooks.
+> - 🎛️ [Admin Feature Breakdown & Matrix](file:///d:/OneDrive/Desktop/SabrStudio/docs/admin/ADMIN_FEATURES.md) — Detailed specifications of all 5 modules and interactive components.
+> - 🔄 [Admin Operational Workflows](file:///d:/OneDrive/Desktop/SabrStudio/docs/admin/ADMIN_WORKFLOWS.md) — Sequence and flow diagrams for project publishing, inventory toggles, and dispatch.
+> - 📡 [Admin REST API Reference](file:///d:/OneDrive/Desktop/SabrStudio/docs/admin/ADMIN_API_REFERENCE.md) — Complete endpoint schemas, request bodies, and JSON responses.
+> - 🔒 [Admin Security & Hardening Architecture](file:///d:/OneDrive/Desktop/SabrStudio/docs/admin/ADMIN_SECURITY.md) — Cryptographic tokens, bcrypt cost 10, and anti-tamper ledger rules.
+
+---
+
+### 🛡️ Administrative Audit Note & Security Posture
+
+> [!IMPORTANT]
+> **Zero-Credential-Leak & Production Security Policy:**
+> In accordance with production security standards and repository safety guidelines:
+> 1. No administrative credentials (`ADMIN_EMAIL` or `ADMIN_PASSWORD`) are committed to this repository or stored in local tracking files.
+> 2. Live production administrative sessions were not forged, bypassed, or guessed.
+> 3. This audit report is based on an exhaustive, evidence-based code audit of all production frontend components (`frontend/src/features/admin-*`) and backend controllers (`backend/controllers/`).
+> 4. The unauthenticated Administrative Login screen was verified and captured directly from the live deployment at [docs/screenshots/login-desktop.png](file:///d:/OneDrive/Desktop/SabrStudio/docs/screenshots/login-desktop.png).
+
+---
+
+### 🖥️ Feature-by-Feature Screen Breakdown
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                                 SABR STUDIO ADMIN PORTAL                               │
+├───────────────────┬────────────────────────────────────────────────────────────────────┤
+│  Sidebar          │  Header: Studio Operations / Management Portal  [ 🔄 Refresh Data ] │
+│  - Overview       ├────────────────────────────────────────────────────────────────────┤
+│  - Projects       │  KPIs: [ 📁 Projects: 12 ] [ 📦 Retail: 24 ] [ ✉️ Enq: 38 ] [ 🛍️ ₹ ]│
+│  - Retail Items   ├────────────────────────────────────────────────────────────────────┤
+│  - Enquiries      │  Tabs: [ All Operations ] [ Projects ] [ Retail ] [ Enquiries ]    │
+│  - Orders         ├────────────────────────────────────────────────────────────────────┤
+│  - 🚪 Logout      │  Active Workspace: Tables / Drag-Drop Canvas / Modal Dialogs       │
+└───────────────────┴────────────────────────────────────────────────────────────────────┘
+```
+
+#### 1. Administrative Authentication Screen
+- **URL Path:** `/admin/login`
+- **Primary Component:** [`AdminLoginPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-auth/pages/AdminLoginPage.jsx)
+- **Short Description:** Cryptographic gateway for studio staff authentication.
+- **Detailed Description:** Renders a clean, minimalist authentication form protected by rate-limiting. Collects studio email and password, submits to `POST /api/auth/login`, and receives an HTTP-only secure cookie containing an active session JWT.
+- **UI Components & Layout:** Centered brutalist card, typography branding ("SABR STUDIO / Administration"), email input, masked password field with visibility toggle, submission button with loading spinner, and rate-limit error banner.
+- **Form Fields & Validation:** Email (RFC 5322 regex validation), Password (non-empty string required).
+- **Frontend-to-Backend Flow:** `AdminLoginPage` ➜ `auth.api.js` ➜ `POST /api/auth/login` ➜ `authLimiter` (5 attempts / 15m) ➜ `bcrypt.compare()` ➜ Signs JWT ➜ Sets HTTP-only cookie.
+- **Database Model:** `Admin` (`backend/models/admin.model.js`).
+- **Limitations & Edge Cases:** Account lockouts trigger HTTP 429 when exceeding 5 attempts within 15 minutes; inactive accounts (`admin.status === 'inactive'`) receive 403 Forbidden.
+
+#### 2. Operations Overview & Telemetry Screen
+- **URL Path:** `/admin`
+- **Primary Component:** [`AdminDashboardPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-dashboard/pages/AdminDashboardPage.jsx)
+- **Short Description:** Executive KPI telemetry and cross-domain activity hub.
+- **Detailed Description:** Provides high-level visibility across all operational systems. Calculates gross studio revenue from verified orders, monitors unhandled consultation leads, tracks published commissions, and provides one-click re-fetching of all data.
+- **UI Components & Layout:** 4-Card KPI telemetry grid (Projects count, Retail editions count, Client enquiries count, Orders & Gross Revenue in INR), global data refresh button (`LuRefreshCw`), and quick-switch operational tab bar.
+- **Available Actions:** Global live refresh (triggers `Promise.allSettled()` across 4 services), quick tab switching to isolated module views, and quick-add modals for projects and retail editions.
+- **Frontend-to-Backend Flow:** `AdminDashboardPage` ➜ `dashboard.api.js` ➜ `GET /api/admin/stats` ➜ Aggregates counts from Mongoose collections and computes gross revenue from `order.paymentStatus === 'paid'`.
+- **Database Models:** `Project`, `RetailItem`, `Enquiry`, `Order`.
+
+#### 3. Architectural Projects CMS & Visual Block Customizer
+- **URL Path:** `/admin/projects`
+- **Primary Components:** [`AdminProjectsPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-projects/pages/AdminProjectsPage.jsx) and [`DetailBlocksEditor.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-projects/components/DetailBlocksEditor.jsx)
+- **Short Description:** Architectural commission management and drag-and-drop structural page builder.
+- **Detailed Description:** Manages architectural case studies, residential builds, and commercial commissions. Incorporates a bespoke 3-panel visual canvas editor (`DetailBlocksEditor`) allowing admins to compose and style 5 distinct detail block types on a 2D responsive grid.
+- **Table Columns & Data:** Title, Category badge, Location, Year, Area, Published toggle, Action icons (Customize Details, Edit, Delete).
+- **The 5 Visual Detail Block Types:**
+  1. `palette`: Material and architectural color swatches with hex codes and CSS validation.
+  2. `keywords`: Architectural tags and conceptual descriptors.
+  3. `lists`: Structured requirements or specifications with list styling (`disc`, `decimal`, `check`, `none`).
+  4. `sections`: Editorial narrative passages with heading levels (H1–H4), font size grammar checking, and text alignment.
+  5. `imageBlocks`: Visual media blocks supporting 7 aspect ratios (`16:9`, `4:3`, `1:1`, etc.) and 6 layout orientations (`image-left`, `image-right`, `image-above`, `image-below`, `full-width`).
+- **Frontend-to-Backend Flow:** `AdminProjectsPage` ➜ `adminProjects.api.js` ➜ `GET/POST/PUT/DELETE /api/admin/projects` ➜ `project.service.js` ➜ Normalizes 2D grid placement (`place.rowId`, `place.col`) and persists document in MongoDB.
+
+#### 4. Retail Catalog & Editions Management Screen
+- **URL Path:** `/admin/retail`
+- **Primary Component:** [`AdminRetailPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-retail/pages/AdminRetailPage.jsx)
+- **Short Description:** Furniture, objects, and lighting inventory management.
+- **Detailed Description:** Controls retail inventory, pricing in INR, physical dimensions, materials, and stock availability. Features optimistic UI toggles that flip inventory status instantly while syncing with the server in the background.
+- **Table Columns & Data:** Edition Title & SKU, Category badge, Price (formatted via `formatPrice()`), Availability badge (`In Stock` / `Sold Out`), Actions (Edit, Delete).
+- **Dynamic Category Management:** Supported via `GET/POST/DELETE /api/admin/retail/categories`. Categories are database-backed; admins can add custom categories on the fly or delete categories with cascading cleanup (`?cascade=true`).
+- **Frontend-to-Backend Flow:** `AdminRetailPage` ➜ `adminRetail.api.js` ➜ `PUT /api/admin/retail/:id` with `{ inStock: !current }` ➜ Optimistic update with error rollback.
+
+#### 5. Client Consultation & Enquiry Triage Screen
+- **URL Path:** `/admin/enquiries`
+- **Primary Component:** [`AdminEnquiriesPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-enquiries/pages/AdminEnquiriesPage.jsx)
+- **Short Description:** Client lead triage, smart search, and status tracking.
+- **Detailed Description:** Triage workspace for incoming architectural consultation briefs submitted via the public contact form. Features an intelligent search engine supporting phonetic alias resolution (e.g., searching "in progress" finds "contacted" records).
+- **Table Columns & Data:** Client Name, Email, Phone, Message excerpt, Status dropdown (`new`, `contacted`, `pending`), Actions (View details modal, Delete).
+- **Details Modal:** Displays un-truncated client narrative, contact details, submission timestamp, and transactional email dispatch confirmation (`emailSent: true/false`).
+- **Frontend-to-Backend Flow:** `AdminEnquiriesPage` ➜ `adminEnquiries.api.js` ➜ `PATCH /api/admin/enquiries/:id/status` ➜ `enquiry.service.js` updates status enum in MongoDB.
+
+#### 6. E-Commerce Order Management & Dispatch Screen
+- **URL Path:** `/admin/orders`
+- **Primary Component:** [`AdminOrdersPage.jsx`](file:///d:/OneDrive/Desktop/SabrStudio/frontend/src/features/admin-orders/pages/AdminOrdersPage.jsx)
+- **Short Description:** E-commerce order fulfillment, shipping inspection, and courier tracking.
+- **Detailed Description:** Central dispatch console for tracking customer furniture orders. Displays customer details, delivery address snapshots, itemized breakdowns, fulfillment lifecycle selectors, and inline courier tracking ID assignment.
+- **Table Columns & Data:** Order Number, Date, Item Count, Total (INR), Payment Status badge (`paid`, `failed`, `pending`), Fulfillment Status select, Courier Tracking ID input + save button, Details view.
+- **Fulfillment Lifecycle States:** `pending` $\rightarrow$ `confirmed` $\rightarrow$ `processing` $\rightarrow$ `shipped` $\rightarrow$ `out_for_delivery` $\rightarrow$ `delivered` $\rightarrow$ `completed` (or `cancelled`).
+- **Courier Tracking Injection:** Inline input draft state (`trackingDrafts`) that enables the checkmark save button only when dirty. Submits to `PATCH /api/admin/orders/:id/tracking`.
+- **Strict Financial Immutability:** In `order.controller.js`, `updateOrderStatus` explicitly strips and rejects any attempt to modify `paymentStatus` or `totalAmount`. Payment states can only be verified cryptographically via the Razorpay webhook.
+
+---
+
+### 📊 Admin Module Comparison Matrix
+
+| Admin Module | Primary Route | Backing API Endpoint | Data Mutations Allowed | Guarding Middleware | Key Security Rule |
+|:---|:---|:---|:---|:---|:---|
+| **Overview** | `/admin` | `GET /api/admin/stats` | Read-only aggregation | `protect`, `adminLimiter` | No PII returned in telemetry |
+| **Projects CMS** | `/admin/projects` | `/api/admin/projects` | Full CRUD + Block Builder | `protect`, `adminLimiter` | Slugs auto-sanitized; grid clamped 0–2 |
+| **Retail Catalog** | `/admin/retail` | `/api/admin/retail` | Full CRUD + Stock Toggle | `protect`, `adminLimiter` | Prices strictly numerical; image MIME verified |
+| **Enquiries** | `/admin/enquiries` | `/api/admin/enquiries` | Status Update, Delete | `protect`, `adminLimiter` | Status constrained to `new/contacted/pending` |
+| **Orders** | `/admin/orders` | `/api/admin/orders` | Status & Tracking Update | `protect`, `adminLimiter` | **Financial fields strictly immutable** |
 
 ---
 
