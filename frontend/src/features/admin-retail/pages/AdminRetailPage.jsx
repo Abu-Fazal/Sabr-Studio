@@ -105,6 +105,18 @@ export const AdminDashboard = () => {
     category: 'Chair',
     customCategory: '',
     price: '',
+    compareAtPrice: '',
+    cardOfferLabel: '',
+    retailDetails: {
+      setContent: '1 Bedsheet & 2 Pillow Covers',
+      material: '100% Cotton',
+      features: 'Shrink resistant, Color-fade resistant',
+      fit: 'King Fitted',
+      threadCount: '186 TC, Twill weave',
+      dimensions: 'Bedsheet: 1.83m x 1.99m (72” x 78”)\nPillow Cover: 69cm x 46cm (27” x 17”)',
+      care: 'Machine washable',
+      shippingWeight: '1.2kg',
+    },
     image: '',
     imagePublicId: '',
     description: '',
@@ -238,6 +250,12 @@ export const AdminDashboard = () => {
       category: isStandardCat ? cat : '__custom__',
       customCategory: isStandardCat ? '' : cat,
       price: item.price !== undefined && item.price !== null ? item.price : '',
+      compareAtPrice: item.compareAtPrice !== undefined && item.compareAtPrice !== null ? item.compareAtPrice : '',
+      cardOfferLabel: item.cardOfferLabel || '',
+      retailDetails: {
+        ...emptyRetailForm.retailDetails,
+        ...(item.retailDetails || {}),
+      },
       image: item.image || (Array.isArray(item.images) && item.images[0]?.url) || '',
       imagePublicId:
         item.imagePublicId || (Array.isArray(item.images) && item.images[0]?.publicId) || '',
@@ -277,6 +295,12 @@ export const AdminDashboard = () => {
       title: retailForm.title.trim(),
       category: finalCategory,
       price: Number(retailForm.price),
+      compareAtPrice:
+        retailForm.compareAtPrice === '' ? null : Number(retailForm.compareAtPrice),
+      cardOfferLabel: retailForm.cardOfferLabel?.trim() || '',
+      retailDetails: Object.fromEntries(
+        Object.entries(retailForm.retailDetails).map(([key, value]) => [key, value.trim()])
+      ),
       description: retailForm.description.trim(),
       image: retailForm.image?.trim() || '',
       imagePublicId: retailForm.imagePublicId?.trim() || '',
@@ -730,6 +754,41 @@ export const AdminDashboard = () => {
                     onClick={handleCreateCategory}
                   />
                 </div>
+
+                <div className="space-y-3 border-t border-border/60 pt-4">
+                  <p className="font-inter text-xs font-semibold uppercase tracking-wider text-ink">
+                    Product detail rows
+                  </p>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {[
+                      ['setContent', 'Set content'],
+                      ['material', 'Material'],
+                      ['features', 'Features'],
+                      ['fit', 'Fit'],
+                      ['threadCount', 'Thread count'],
+                      ['dimensions', 'Dimensions'],
+                      ['care', 'Care'],
+                      ['shippingWeight', 'Shipping weight'],
+                    ].map(([key, label]) => (
+                      <TextInput
+                        key={key}
+                        id={`ret-detail-${key}`}
+                        label={label}
+                        value={retailForm.retailDetails[key]}
+                        onChange={(e) =>
+                          setRetailForm({
+                            ...retailForm,
+                            retailDetails: {
+                              ...retailForm.retailDetails,
+                              [key]: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder={`${label} shown on the product page`}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1171,6 +1230,29 @@ export const AdminDashboard = () => {
                     required
                     value={retailForm.price}
                     onChange={(e) => setRetailForm({ ...retailForm, price: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <TextInput
+                    id="ret-compare-price"
+                    type="number"
+                    label="Compare at price (INR)"
+                    min="0"
+                    value={retailForm.compareAtPrice}
+                    onChange={(e) =>
+                      setRetailForm({ ...retailForm, compareAtPrice: e.target.value })
+                    }
+                    placeholder="Optional crossed-out price"
+                  />
+                  <TextInput
+                    id="ret-card-offer"
+                    label="Card offer label"
+                    value={retailForm.cardOfferLabel}
+                    onChange={(e) =>
+                      setRetailForm({ ...retailForm, cardOfferLabel: e.target.value })
+                    }
+                    placeholder="e.g. Buy 2 @ ₹2,099"
                   />
                 </div>
 

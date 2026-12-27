@@ -12,6 +12,28 @@ import NotFoundState from '../../../shared/components/NotFoundState';
 import ErrorState from '../../../shared/components/ErrorState';
 import Seo from '../../../shared/components/Seo';
 
+const DEFAULT_RETAIL_DETAILS = {
+  setContent: '1 Bedsheet & 2 Pillow Covers',
+  material: '100% Cotton',
+  features: 'Shrink resistant, Color-fade resistant',
+  fit: 'King Fitted',
+  threadCount: '186 TC, Twill weave',
+  dimensions: 'Bedsheet: 1.83m x 1.99m (72” x 78”)\nPillow Cover: 69cm x 46cm (27” x 17”)',
+  care: 'Machine washable',
+  shippingWeight: '1.2kg',
+};
+
+const RETAIL_DETAIL_ROWS = [
+  ['Set content', 'setContent'],
+  ['Material', 'material'],
+  ['Features', 'features'],
+  ['Fit', 'fit'],
+  ['Thread count', 'threadCount'],
+  ['Dimensions', 'dimensions'],
+  ['Care', 'care'],
+  ['Shipping weight', 'shippingWeight'],
+];
+
 export const RetailDetail = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -109,6 +131,7 @@ export const RetailDetail = () => {
   }
 
   const isOutOfStock = product.inStock === false || product.stock === 0;
+  const retailDetails = { ...DEFAULT_RETAIL_DETAILS, ...(product.retailDetails || {}) };
   const imageGallery =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
@@ -236,40 +259,21 @@ export const RetailDetail = () => {
                 </p>
               </div>
 
-              {/* Description */}
-              <div className="font-inter text-sm sm:text-base text-muted leading-relaxed">
-                <p>{product.description}</p>
-              </div>
-
-              {/* Specifications Table */}
-              <div className="bg-surface border border-border p-6 rounded-md space-y-3 text-xs">
-                <div className="uppercase tracking-widest font-semibold text-ink pb-2 border-b border-border">
-                  Craft & Dimensions
-                </div>
-                <div className="space-y-2.5 divide-y divide-border">
-                  {product.dimensions && (
-                    <div className="flex justify-between items-baseline pt-2">
-                      <span className="text-muted">Dimensions</span>
-                      <span className="font-medium text-ink text-right">{product.dimensions}</span>
-                    </div>
-                  )}
-                  {product.materials && (
-                    <div className="flex justify-between items-baseline pt-2">
-                      <span className="text-muted">Primary Materials</span>
-                      <span className="font-medium text-ink text-right max-w-[200px]">{product.materials}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-baseline pt-2">
-                    <span className="text-muted">Lead Time</span>
-                    <span className="font-medium text-ink text-right">
-                      {product.madeToOrder ? '6–8 Weeks (Made to Order)' : 'Dispatches within 5–7 Days'}
-                    </span>
+              {/* Reference style product details */}
+              <div className="overflow-hidden rounded-[18px] border border-border bg-white">
+                {RETAIL_DETAIL_ROWS.map(([label, key], index) => (
+                  <div
+                    key={key}
+                    className={`px-5 py-4 sm:px-6 sm:py-5 ${index ? 'border-t border-border' : ''}`}
+                  >
+                    <h2 className="font-inter text-lg font-normal leading-snug text-muted sm:text-xl">
+                      {label}
+                    </h2>
+                    <p className="mt-1.5 whitespace-pre-line font-inter text-base font-semibold leading-snug text-ink sm:text-lg">
+                      {retailDetails[key] || DEFAULT_RETAIL_DETAILS[key]}
+                    </p>
                   </div>
-                  <div className="flex justify-between items-baseline pt-2">
-                    <span className="text-muted">Care Guidelines</span>
-                    <span className="font-medium text-ink text-right">Natural beeswax or dry cloth</span>
-                  </div>
-                </div>
+                ))}
               </div>
 
               {/* Quantity Selector & Action Buttons */}
