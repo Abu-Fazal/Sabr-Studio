@@ -53,6 +53,27 @@ const retailSchema = new mongoose.Schema(
       required: [true, 'Price is required'],
       min: [0, 'Price must be non-negative'],
     },
+    compareAtPrice: {
+      type: Number,
+      default: null,
+      min: [0, 'Compare at price must be non-negative'],
+    },
+    cardOfferLabel: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 40,
+    },
+    retailDetails: {
+      setContent: { type: String, default: '', trim: true },
+      material: { type: String, default: '', trim: true },
+      features: { type: String, default: '', trim: true },
+      fit: { type: String, default: '', trim: true },
+      threadCount: { type: String, default: '', trim: true },
+      dimensions: { type: String, default: '', trim: true },
+      care: { type: String, default: '', trim: true },
+      shippingWeight: { type: String, default: '', trim: true },
+    },
     availability: {
       type: Boolean,
       default: true,

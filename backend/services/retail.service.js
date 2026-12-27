@@ -16,6 +16,24 @@ function normalizeStock(value) {
   return Math.max(0, Math.round(n));
 }
 
+const RETAIL_DETAIL_FIELDS = [
+  'setContent',
+  'material',
+  'features',
+  'fit',
+  'threadCount',
+  'dimensions',
+  'care',
+  'shippingWeight',
+];
+
+function normalizeRetailDetails(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(
+    RETAIL_DETAIL_FIELDS.map((key) => [key, String(source[key] || '').trim()])
+  );
+}
+
 export const retailService = {
   /**
    * Normalize a product for API output: derive `inStock` from the real `stock`
@@ -260,6 +278,9 @@ export const retailService = {
       category: String(data.category || 'Chair').trim(),
       description: String(data.description || '').trim(),
       price: Number(data.price) || 0,
+      compareAtPrice: data.compareAtPrice === '' || data.compareAtPrice == null ? null : Number(data.compareAtPrice),
+      cardOfferLabel: String(data.cardOfferLabel || '').trim(),
+      retailDetails: normalizeRetailDetails(data.retailDetails),
       images: Array.isArray(data.images)
         ? data.images.map((img) => ({
             url: typeof img === 'string' ? img.trim() : String(img?.url || '').trim(),
@@ -329,6 +350,17 @@ export const retailService = {
     const allowedUpdates = {};
     if (updateData.price !== undefined && updateData.price !== null) {
       allowedUpdates.price = Number(updateData.price);
+    }
+    if (updateData.compareAtPrice !== undefined) {
+      allowedUpdates.compareAtPrice = updateData.compareAtPrice === '' || updateData.compareAtPrice === null
+        ? null
+        : Number(updateData.compareAtPrice);
+    }
+    if (updateData.cardOfferLabel !== undefined) {
+      allowedUpdates.cardOfferLabel = String(updateData.cardOfferLabel || '').trim();
+    }
+    if (updateData.retailDetails !== undefined) {
+      allowedUpdates.retailDetails = normalizeRetailDetails(updateData.retailDetails);
     }
     if (updateData.title !== undefined) {
       allowedUpdates.title = String(updateData.title).trim();

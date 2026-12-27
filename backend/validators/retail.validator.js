@@ -26,6 +26,16 @@ export const createRetailValidator = [
     .withMessage('Price is required')
     .isFloat({ min: 0 })
     .withMessage('Price must be a non-negative number'),
+  body('compareAtPrice')
+    .optional({ values: 'falsy' })
+    .isFloat({ min: 0 })
+    .withMessage('Compare at price must be a non-negative number'),
+  body('cardOfferLabel')
+    .optional()
+    .isString()
+    .isLength({ max: 40 })
+    .withMessage('Card offer label must be 40 characters or fewer'),
+  body('retailDetails').optional().isObject(),
   body('description')
     .trim()
     .notEmpty()
@@ -71,6 +81,16 @@ export const updateRetailValidator = [
     .optional()
     .isFloat({ min: 0 })
     .withMessage('Price must be a non-negative number'),
+  body('compareAtPrice')
+    .optional({ values: 'falsy' })
+    .isFloat({ min: 0 })
+    .withMessage('Compare at price must be a non-negative number'),
+  body('cardOfferLabel')
+    .optional()
+    .isString()
+    .isLength({ max: 40 })
+    .withMessage('Card offer label must be 40 characters or fewer'),
+  body('retailDetails').optional().isObject(),
   body('description')
     .optional()
     .trim()

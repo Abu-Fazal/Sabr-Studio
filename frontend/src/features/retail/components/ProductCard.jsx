@@ -4,9 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useCart } from '../../../shared/hooks/useCart';
 import { formatPrice } from '../../../shared/utils/formatPrice';
 import { buildCloudinaryUrl } from '../../../shared/utils/buildCloudinaryUrl';
-import { Button } from '../../../shared/components/Button';
-import Badge from '../../../shared/components/Badge';
-import { LuCheck, LuShoppingBag } from 'react-icons/lu';
+import { LuCheck } from 'react-icons/lu';
 
 export const ProductCard = ({ product }) => {
   const { addToCart } = useCart();
@@ -14,91 +12,75 @@ export const ProductCard = ({ product }) => {
   const [justAdded, setJustAdded] = useState(false);
 
   const imageSource = product.image || product.images?.[0]?.url || product.images?.[0];
-  const imageUrl = buildCloudinaryUrl(imageSource, {
-    width: 700,
-    height: 700,
-  });
-
+  const imageUrl = buildCloudinaryUrl(imageSource, { width: 700, height: 840 });
   const isOutOfStock = product.inStock === false || product.stock === 0;
+  const compareAtPrice = Number(product.compareAtPrice);
+  const hasDiscount = Number.isFinite(compareAtPrice) && compareAtPrice > Number(product.price);
+  const savings = hasDiscount ? Math.round(((compareAtPrice - Number(product.price)) / compareAtPrice) * 100) : 0;
 
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock) return;
-
     addToCart(product, 1);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 2000);
   };
 
   return (
-    <div className="group border border-border bg-white rounded-md flex flex-col justify-between overflow-hidden hover:border-ink hover:shadow-hover transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:hover:border-border motion-reduce:hover:shadow-none">
-      <Link to={`/retail/${product.slug}`} className="block focus:outline-none">
-        {/* Square Image container with subtle cream/surface bg */}
-        <div className="aspect-square bg-surface overflow-hidden p-6 flex items-center justify-center border-b border-border/50">
+    <article className="group flex h-full flex-col bg-white">
+      <Link to={`/retail/${product.slug}`} className="block focus:outline-none" aria-label={`View ${product.title}`}>
+        <div className="relative aspect-[5/6] overflow-hidden bg-surface">
           {imageUrl ? (
             <motion.img
               src={imageUrl}
               alt={product.title}
               loading="lazy"
               width="700"
-              height="700"
-              whileHover={reduce ? undefined : { scale: 1.04 }}
+              height="840"
+              whileHover={reduce ? undefined : { scale: 1.035 }}
               transition={{ duration: 0.35, ease: 'easeOut' }}
-              className="w-full h-full object-cover object-center will-change-transform motion-reduce:transform-none"
+              className="h-full w-full object-cover object-center motion-reduce:transform-none"
             />
+          ) : null}
+          {product.cardOfferLabel?.trim() ? (
+            <span className="absolute left-3 top-3 bg-white px-2.5 py-1.5 font-inter text-[10px] font-semibold uppercase tracking-wide text-ink shadow-sm sm:left-4 sm:top-4">
+              {product.cardOfferLabel}
+            </span>
+          ) : null}
+          {isOutOfStock ? (
+            <span className="absolute right-3 top-3 bg-white/95 px-2.5 py-1.5 font-inter text-[10px] font-semibold uppercase tracking-wide text-muted sm:right-4 sm:top-4">
+              Sold out
+            </span>
           ) : null}
         </div>
 
-        {/* Product Details */}
-        <div className="p-6 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <Badge variant="default">{product.category}</Badge>
-            {isOutOfStock ? (
-              <Badge variant="error">Sold Out</Badge>
-            ) : product.madeToOrder ? (
-              <Badge variant="brown">Made to Order</Badge>
-            ) : (
-              <Badge variant="success">In Stock</Badge>
-            )}
-          </div>
-
-          <h3 className="font-abhaya text-2xl text-ink font-medium transition-colors duration-200 ease-out group-hover:text-black motion-reduce:transition-none line-clamp-1">
+        <div className="pt-3 sm:pt-4">
+          <h3 className="line-clamp-2 font-inter text-sm font-medium leading-snug text-ink sm:text-[15px]">
             {product.title}
           </h3>
-
-          <p className="font-inter text-xs text-muted line-clamp-2 leading-relaxed">
-            {product.description}
-          </p>
-
-          <div className="pt-2 flex items-baseline justify-between">
-            <span className="font-inter text-lg font-medium text-ink">
-              {formatPrice(product.price)}
-            </span>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 font-inter text-xs sm:text-sm">
+            <span className="font-semibold text-ink">{formatPrice(product.price)}</span>
+            {hasDiscount ? (
+              <>
+                <span className="text-muted line-through">{formatPrice(compareAtPrice)}</span>
+                <span className="font-medium text-brown">Save {savings}%</span>
+              </>
+            ) : null}
           </div>
         </div>
       </Link>
 
-      {/* Card Action */}
-      <div className="p-6 pt-0">
-        <Button
-          onClick={handleAddToCart}
-          disabled={isOutOfStock}
-          variant={justAdded ? 'Primary' : 'Secondary-Outline'}
-          size="sm"
-          fullWidth
-          icon={justAdded ? LuCheck : LuShoppingBag}
-          iconPosition="left"
-          label={
-            isOutOfStock
-              ? 'Unavailable'
-              : justAdded
-              ? 'Added to Bag'
-              : 'Add to Bag'
-          }
-        />
-      </div>
-    </div>
+      <button
+        type="button"
+        onClick={handleAddToCart}
+        disabled={isOutOfStock}
+        className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 border border-ink px-3 py-2 font-inter text-xs font-medium text-ink transition-colors hover:bg-ink hover:text-white disabled:cursor-not-allowed disabled:border-border disabled:text-muted disabled:hover:bg-white sm:mt-4 sm:min-h-11 sm:text-sm"
+      >
+        {justAdded ? <LuCheck aria-hidden="true" className="h-4 w-4" /> : null}
+        {isOutOfStock ? 'Unavailable' : justAdded ? 'Added to cart' : 'Add to cart'}
+      </button>
+    </article>
   );
 };
 
