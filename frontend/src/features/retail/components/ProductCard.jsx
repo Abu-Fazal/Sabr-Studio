@@ -14,9 +14,15 @@ export const ProductCard = ({ product }) => {
   const imageSource = product.image || product.images?.[0]?.url || product.images?.[0];
   const imageUrl = buildCloudinaryUrl(imageSource, { width: 700, height: 840 });
   const isOutOfStock = product.inStock === false || product.stock === 0;
+  const currentPrice = Number(product.price);
   const compareAtPrice = Number(product.compareAtPrice);
-  const hasDiscount = Number.isFinite(compareAtPrice) && compareAtPrice > Number(product.price);
-  const savings = hasDiscount ? Math.round(((compareAtPrice - Number(product.price)) / compareAtPrice) * 100) : 0;
+  const hasDiscount =
+    Number.isFinite(currentPrice) &&
+    Number.isFinite(compareAtPrice) &&
+    compareAtPrice > currentPrice;
+  const savings = hasDiscount
+    ? Math.round(((compareAtPrice - currentPrice) / compareAtPrice) * 100)
+    : 0;
 
   const handleAddToCart = (e) => {
     e.preventDefault();
@@ -63,8 +69,10 @@ export const ProductCard = ({ product }) => {
             <span className="font-semibold text-ink">{formatPrice(product.price)}</span>
             {hasDiscount ? (
               <>
-                <span className="text-muted line-through">{formatPrice(compareAtPrice)}</span>
-                <span className="font-medium text-brown">Save {savings}%</span>
+                <del className="text-muted">{formatPrice(compareAtPrice)}</del>
+                <span className="rounded-full bg-[#c74735] px-2.5 py-1 font-inter text-[10px] font-semibold uppercase tracking-wide text-white">
+                  Save {savings}%
+                </span>
               </>
             ) : null}
           </div>
