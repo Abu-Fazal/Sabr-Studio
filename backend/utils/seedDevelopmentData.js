@@ -1,6 +1,7 @@
 // Development seed script – populates MongoDB with in‑memory seed data if collections are empty.
 // This MUST NEVER run in production. Guarded by both NODE_ENV and isFallbackEnabled.
 
+import mongoose from 'mongoose';
 import { Project, inMemoryProjects } from '../models/project.model.js';
 import { Retail, inMemoryRetail } from '../models/retail.model.js';
 import { isFallbackEnabled } from '../utils/fallbackStorage.js';
@@ -9,6 +10,7 @@ import { logger } from './logger.js';
 export async function seedDevelopmentData() {
   if (process.env.NODE_ENV === 'production') return;
   if (!isFallbackEnabled()) return;
+  if (mongoose.connection?.readyState !== 1) return;
 
   // Helper to insert only when collection is empty
   const seedIfEmpty = async (Model, items, name) => {

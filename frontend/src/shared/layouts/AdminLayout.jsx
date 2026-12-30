@@ -56,9 +56,10 @@ export const AdminLayout = () => {
 
       {/* Admin Sidebar */}
       <aside
+        data-lenis-prevent
         className={`${
-          sidebarOpen ? 'block' : 'hidden'
-        } md:block md:sticky md:top-0 md:h-screen md:overflow-y-auto w-full md:w-64 bg-footer-bg text-footer-text border-r border-border shrink-0 z-40`}
+          sidebarOpen ? 'flex flex-col' : 'hidden'
+        } md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:h-screen md:overflow-y-auto w-full md:w-64 bg-footer-bg text-footer-text border-r border-border shrink-0 z-40`}
       >
         <div className="p-6 border-b border-white/10 hidden md:flex items-center justify-between">
           <div>
@@ -122,7 +123,7 @@ export const AdminLayout = () => {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-6 sm:p-10 lg:p-12 overflow-y-auto">
+      <main className="flex-1 min-w-0 md:ml-64 p-6 sm:p-10 lg:p-12">
         <Outlet />
       </main>
     </div>

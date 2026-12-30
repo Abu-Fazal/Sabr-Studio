@@ -33,7 +33,7 @@ import { useLenisScroll } from './useLenisScroll';
 export function useScrollLock({ onEscape } = {}) {
   const count = useRef(0);
   const savedHtmlOverflow = useRef('');
-  const savedBodyOverflow = useRef('');
+  const savedHtmlPaddingRight = useRef('');
   const savedScrollY = useRef(0);
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
@@ -52,40 +52,33 @@ export function useScrollLock({ onEscape } = {}) {
   const lock = useCallback(() => {
     count.current += 1;
     if (count.current === 1) {
-      savedHtmlOverflow.current = document.documentElement.style.overflow;
-      savedBodyOverflow.current = document.body.style.overflow;
+      const html = document.documentElement;
+      const scrollbarWidth =
+        typeof window !== 'undefined'
+          ? Math.max(0, window.innerWidth - html.clientWidth)
+          : 0;
+      savedHtmlOverflow.current = html.style.overflow;
+      savedHtmlPaddingRight.current = html.style.paddingRight;
       savedScrollY.current = typeof window.scrollY === 'number' ? window.scrollY : 0;
       stopLenis();
-      document.documentElement.style.overflow = 'hidden';
-      document.body.style.overflow = 'hidden';
+      // Lock only <html> (never <body>): setting overflow:hidden on <body> turns
+      // body into a new scroll container and detaches position:sticky ancestors
+      // while resetting scroll geometry. Compensating paddingRight prevents the
+      // layout from jumping horizontally when the scrollbar disappears.
+      html.style.overflow = 'hidden';
+      if (scrollbarWidth > 0) {
+        const currentPadding = parseFloat(window.getComputedStyle(html).paddingRight) || 0;
+        html.style.paddingRight = `${currentPadding + scrollbarWidth}px`;
+      }
     }
   }, [stopLenis]);
 
-  const unlock = useCallback(() => {
-    if (count.current <= 0) return;
-    count.current -= 1;
-    if (count.current === 0) {
-      document.documentElement.style.overflow = savedHtmlOverflow.current;
-      document.body.style.overflow = savedBodyOverflow.current;
-      savedHtmlOverflow.current = '';
-      savedBodyOverflow.current = '';
-      const y = savedScrollY.current;
-      try {
-        window.scrollTo(0, y);
-      } catch {
-        /* ignore scroll restoration error in test / jsdom */
-      }
-      startLenis();
-    }
-  }, [startLenis]);
-
-  const forceUnlock = useCallback(() => {
-    if (count.current <= 0) return;
-    count.current = 0;
-    document.documentElement.style.overflow = savedHtmlOverflow.current;
-    document.body.style.overflow = savedBodyOverflow.current;
+  const restoreScroll = useCallback(() => {
+    const html = document.documentElement;
+    html.style.overflow = savedHtmlOverflow.current;
+    html.style.paddingRight = savedHtmlPaddingRight.current;
     savedHtmlOverflow.current = '';
-    savedBodyOverflow.current = '';
+    savedHtmlPaddingRight.current = '';
     const y = savedScrollY.current;
     try {
       window.scrollTo(0, y);
@@ -94,6 +87,20 @@ export function useScrollLock({ onEscape } = {}) {
     }
     startLenis();
   }, [startLenis]);
+
+  const unlock = useCallback(() => {
+    if (count.current <= 0) return;
+    count.current -= 1;
+    if (count.current === 0) {
+      restoreScroll();
+    }
+  }, [restoreScroll]);
+
+  const forceUnlock = useCallback(() => {
+    if (count.current <= 0) return;
+    count.current = 0;
+    restoreScroll();
+  }, [restoreScroll]);
 
   useEffect(() => {
     const onKeydown = (event) => {

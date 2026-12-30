@@ -10,7 +10,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 // - React hooks rules are explicitly registered because the plugin's
 //   recommended config requires the `react-hooks` plugin name.
 export default [
-  { ignores: ['dist', 'node_modules', 'coverage', 'vitest.config.js'] },
+  { ignores: ['dist', '**/dist/**', 'node_modules', '**/node_modules/**', 'coverage', '**/coverage/**', 'vitest.config.js'] },
   {
     files: ['**/*.{js,jsx}'],
     ...js.configs.recommended,

@@ -29,6 +29,7 @@ import TextInput from '../../../shared/components/TextInput';
 import TextArea from '../../../shared/components/TextArea';
 import Select from '../../../shared/components/Select';
 import Seo from '../../../shared/components/Seo';
+import AdminModal from '../../../shared/components/AdminModal';
 import {
   RETAIL_DETAIL_FIELDS,
   createEmptyRetailDetails,
@@ -1065,9 +1066,7 @@ export const AdminDashboard = () => {
       )}
 
       {/* Modal: Add Project */}
-      {projectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white border border-border rounded-md p-6 sm:p-8 max-w-lg w-full space-y-6 max-h-[90vh] overflow-y-auto overscroll-contain" data-lenis-prevent>
+      <AdminModal open={projectModalOpen} maxWidth="max-w-lg">
             <div className="flex justify-between items-center">
               <h3 className="font-abhaya text-2xl font-medium text-ink">
                 Add Architectural Project
@@ -1155,14 +1154,10 @@ export const AdminDashboard = () => {
                 <Button type="submit" variant="Primary" label="Save Project" />
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AdminModal>
 
       {/* Modal: Add / Edit Retail Item */}
-      {retailModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="bg-white border border-border rounded-md p-6 sm:p-8 max-w-2xl w-full space-y-6 max-h-[90vh] overflow-y-auto overscroll-contain" data-lenis-prevent>
+      <AdminModal open={retailModalOpen} maxWidth="max-w-2xl">
               <div className="flex justify-between items-center">
                 <h3 className="font-abhaya text-2xl font-medium text-ink">
                   {editingRetailId ? 'Edit Bespoke Retail Edition' : 'Add Bespoke Retail Edition'}
@@ -1410,14 +1405,12 @@ export const AdminDashboard = () => {
                   />
                 </div>
               </form>
-            </div>
-          </div>
-        )}
+      </AdminModal>
 
       {/* Modal: View Enquiry Details */}
-      {viewEnquiryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white border border-border rounded-md p-6 sm:p-8 max-w-lg w-full space-y-6 max-h-[90vh] overflow-y-auto overscroll-contain" data-lenis-prevent>
+      <AdminModal open={Boolean(viewEnquiryModal)} maxWidth="max-w-lg">
+        {viewEnquiryModal && (
+          <>
             <div className="flex justify-between items-center">
               <h3 className="font-abhaya text-2xl font-medium text-ink">
                 Enquiry Details
@@ -1469,9 +1462,9 @@ export const AdminDashboard = () => {
                 onClick={() => setViewEnquiryModal(null)}
               />
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 };
