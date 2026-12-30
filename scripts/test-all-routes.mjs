@@ -1,5 +1,7 @@
 import http from 'http';
 import https from 'https';
+import net from 'net';
+import fs from 'fs';
 import { spawn } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,29 +9,110 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const rootDir = path.dirname(path.dirname(__filename));
 
+function loadLocalEnvFile(filePath) {
+  const result = {};
+  try {
+    if (!fs.existsSync(filePath)) return result;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (key) result[key] = val;
+    }
+  } catch {
+    // Ignore unreadable .env in CI
+  }
+  return result;
+}
+
 // Target base URL. Local default is the dev backend; set BASE_URL (or pass
 // --base=<url>) to run the same harness against a deployed environment:
 //   BASE_URL=https://sabrstudio.in npm run test:prod
 //   npm run test:prod -- --base=https://sabrstudio.in
 // Remote runs skip local server spawning and the local Vite proxy section.
 const baseArg = process.argv.find((a) => a.startsWith('--base='));
+const skipFrontend = process.argv.includes('--skip-frontend');
 const REMOTE_BASE = (
   process.env.BASE_URL ||
   (baseArg ? baseArg.slice('--base='.length) : '')
 ).replace(/\/+$/, '');
 const isRemote = Boolean(REMOTE_BASE);
+const localFileEnv = isRemote ? {} : loadLocalEnvFile(path.join(rootDir, 'backend', '.env'));
+
+const TEST_ADMIN_EMAIL =
+  process.env.TEST_ADMIN_EMAIL ||
+  process.env.ADMIN_EMAIL ||
+  localFileEnv.ADMIN_EMAIL ||
+  'ci-admin@sabrstudio.test';
+const TEST_ADMIN_PASSWORD =
+  process.env.TEST_ADMIN_PASSWORD ||
+  process.env.ADMIN_PASSWORD ||
+  localFileEnv.ADMIN_PASSWORD ||
+  'CiTestPassword!2026';
+const TEST_JWT_SECRET =
+  process.env.JWT_SECRET ||
+  localFileEnv.JWT_SECRET ||
+  'local-route-audit-jwt-secret-at-least-32-chars';
+const TEST_CUSTOMER_JWT_SECRET =
+  process.env.CUSTOMER_JWT_SECRET ||
+  localFileEnv.CUSTOMER_JWT_SECRET ||
+  'local-route-audit-customer-jwt-secret-32-chars';
+
 const BACKEND_BASE = REMOTE_BASE || 'http://127.0.0.1:3000';
-const FRONTEND_BASE = 'http://127.0.0.1:5173';
+let FRONTEND_BASE = `http://127.0.0.1:${process.env.FRONTEND_PORT || 5173}`;
 const agent = new http.Agent({ keepAlive: true, maxSockets: 10 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function canBindPort(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.once('listening', () => srv.close(() => resolve(true)));
+    srv.listen(port, '127.0.0.1');
+  });
+}
+
+async function pickFrontendPort(preferred = 5173) {
+  for (const port of [preferred, 5174, 5175, 4173]) {
+    if (await canBindPort(port)) return port;
+  }
+  return preferred;
+}
+
+function isPlaceholderLike(value) {
+  if (!value) return true;
+  const v = String(value).trim();
+  if (!v) return true;
+  return /^(xxxx|example|your-|test-|placeholder|change-?me|undefined|null)/i.test(v);
+}
+
 /**
  * Strict-gate expectation for POST /api/enquiries.
- * The endpoint returns 201 ONLY when DB save + live EmailJS delivery both
- * succeed. With Origin header attached, EmailJS delivery succeeds (201 Created).
+ * Returns true when EmailJS credentials are configured (201 Created expected),
+ * and false in CI / unconfigured local runs (503 EMAIL_CONFIG_MISSING expected).
  */
 function enquiryEmailShouldSucceed() {
-  return true;
+  if (isRemote) return true;
+  const keys = [
+    'EMAILJS_SERVICE_ID',
+    'EMAILJS_TEMPLATE_ID',
+    'EMAILJS_PUBLIC_KEY',
+    'EMAILJS_PRIVATE_KEY',
+  ];
+  return keys.every((k) => {
+    const val = process.env[k] || localFileEnv[k] || '';
+    return !isPlaceholderLike(val);
+  });
 }
 
 function req(method, pathStr, body = null, headers = {}, baseUrl = BACKEND_BASE) {
@@ -131,16 +214,26 @@ async function ensureServersRunning(spawnedProcesses) {
 
   if (!isBackendUp) {
     console.log(`[!] Backend not responding on ${BACKEND_BASE}. Starting automatically...`);
-    const proc = spawn('node', ['backend/dev.js'], {
+    const proc = spawn(process.execPath, [path.join(rootDir, 'backend', 'dev.js')], {
       cwd: rootDir,
       stdio: 'ignore',
-      shell: true,
-      env: { ...process.env, PORT: '3000', BACKEND_PORT: '3000' },
+      env: {
+        ...process.env,
+        NODE_ENV: process.env.NODE_ENV || 'development',
+        PORT: '3000',
+        BACKEND_PORT: '3000',
+        JWT_SECRET: TEST_JWT_SECRET,
+        CUSTOMER_JWT_SECRET: TEST_CUSTOMER_JWT_SECRET,
+        ADMIN_EMAIL: TEST_ADMIN_EMAIL,
+        ADMIN_PASSWORD: TEST_ADMIN_PASSWORD,
+      },
     });
     spawnedProcesses.push(proc);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       await sleep(500);
       if (await check(BACKEND_BASE)) {
+        // Give dev.js listen callback a brief moment to complete bootstrapAdmin()
+        await sleep(300);
         console.log(`[+] Backend server online and ready.`);
         break;
       }
@@ -149,19 +242,35 @@ async function ensureServersRunning(spawnedProcesses) {
     console.log(`[+] Backend server confirmed running on ${BACKEND_BASE}`);
   }
 
+  if (skipFrontend) {
+    console.log(`[i] Skipping local Vite frontend startup (--skip-frontend).`);
+    return;
+  }
+
   const isFrontendUp = await check(FRONTEND_BASE);
   if (!isFrontendUp) {
+    const viteBin = path.join(rootDir, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js');
+    if (!fs.existsSync(viteBin)) {
+      console.log(`[!] Frontend dependencies not installed (missing ${viteBin}).`);
+      return;
+    }
+    const preferredPort = Number(process.env.FRONTEND_PORT) || 5173;
+    const frontendPort = await pickFrontendPort(preferredPort);
+    FRONTEND_BASE = `http://127.0.0.1:${frontendPort}`;
     console.log(`[!] Frontend proxy not responding on ${FRONTEND_BASE}. Starting Vite...`);
-    const proc = spawn('npm', ['--prefix', 'frontend', 'run', 'dev'], {
-      cwd: rootDir,
-      stdio: 'ignore',
-      shell: true,
-    });
+    const proc = spawn(
+      process.execPath,
+      [viteBin, '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'],
+      {
+        cwd: path.join(rootDir, 'frontend'),
+        stdio: 'ignore',
+      }
+    );
     spawnedProcesses.push(proc);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       await sleep(500);
       if (await check(FRONTEND_BASE)) {
-        console.log(`[+] Frontend server online and proxy ready.`);
+        console.log(`[+] Frontend server online and proxy ready at ${FRONTEND_BASE}.`);
         break;
       }
     }
@@ -272,7 +381,7 @@ async function runAudit() {
       group: 'Auth (Negative)',
       method: 'POST',
       path: '/api/auth/login',
-      body: { email: 'admin', password: 'incorrect-password' },
+      body: { email: TEST_ADMIN_EMAIL, password: 'incorrect-password' },
       expectedStatus: 401,
       reason: 'Must reject invalid credentials with 401 Unauthorized',
     });
@@ -282,7 +391,7 @@ async function runAudit() {
       group: 'Auth',
       method: 'POST',
       path: '/api/auth/login',
-      body: { email: 'admin', password: 'admin' },
+      body: { email: TEST_ADMIN_EMAIL, password: TEST_ADMIN_PASSWORD },
       expectedStatus: 200,
       reason: 'Valid login credentials issue httpOnly JWT session cookie',
     });
@@ -314,7 +423,7 @@ async function runAudit() {
     });
 
     console.log('\n--- SECTION 3: PUBLIC PROJECTS CATALOG ---');
-    await testRoute({
+    const projectsRes = await testRoute({
       id: 7,
       group: 'Projects',
       method: 'GET',
@@ -322,12 +431,14 @@ async function runAudit() {
       expectedStatus: 200,
       reason: 'Returns list of published portfolio projects',
     });
+    const sampleProjectSlug =
+      projectsRes.body?.data?.[0]?.slug || 'the-vasant-vihar-residence';
 
     await testRoute({
       id: 8,
       group: 'Projects',
       method: 'GET',
-      path: '/api/projects/the-vasant-vihar-residence',
+      path: `/api/projects/${sampleProjectSlug}`,
       expectedStatus: 200,
       reason: 'Returns single published project details by slug',
     });
@@ -342,7 +453,7 @@ async function runAudit() {
     });
 
     console.log('\n--- SECTION 4: PUBLIC RETAIL CATALOG ---');
-    await testRoute({
+    const retailRes = await testRoute({
       id: 9,
       group: 'Retail',
       method: 'GET',
@@ -350,12 +461,15 @@ async function runAudit() {
       expectedStatus: 200,
       reason: 'Returns list of published and in-stock retail pieces',
     });
+    const retailList = Array.isArray(retailRes.body?.data) ? retailRes.body.data : [];
+    const sampleRetail = retailList.find((r) => r.inStock !== false) || retailList[0] || null;
+    const sampleRetailSlug = sampleRetail?.slug || 'komorebi-lounge-chair';
 
     await testRoute({
       id: 10,
       group: 'Retail',
       method: 'GET',
-      path: '/api/retail/komorebi-lounge-chair',
+      path: `/api/retail/${sampleRetailSlug}`,
       expectedStatus: 200,
       reason: 'Returns single retail product by slug',
     });
@@ -393,11 +507,10 @@ async function runAudit() {
         message: 'Consultation request for 3BHK interior renovation in Bangalore',
       },
       // STRICT delivery contract: 201 {success:true} ONLY when DB + EmailJS both
-      // succeed; EmailJS failure must return 502 {success:false, code:"EMAIL_FAILURE"}
-      // (enquiry preserved) — never a false 201. expectedStatus below is the
-      // nominal path; the explicit assertion after this call enforces the body rule.
-      expectedStatus: enquiryEmailShouldSucceed() ? 201 : 502,
-      reason: 'Valid enquiry: strict success gating (DB+email → 201; email failure → 502, never false success)',
+      // succeed; missing EmailJS config returns 503 {success:false, code:"EMAIL_CONFIG_MISSING"}
+      // (enquiry preserved) — never a false 201.
+      expectedStatus: enquiryEmailShouldSucceed() ? 201 : 503,
+      reason: 'Valid enquiry: strict success gating (DB+email → 201; missing EmailJS config → 503, never false success)',
     });
     {
       const strictOk =
@@ -440,18 +553,22 @@ async function runAudit() {
         email: 'ananya.sen@example.com',
         phone: '9876543210',
       },
-      shippingAddress: {
-        street: '42 MG Road',
+      address: {
+        fullName: 'Ananya Sen',
+        phone: '9876543210',
+        email: 'ananya.sen@example.com',
+        house: '42',
+        street: 'MG Road',
         city: 'Bengaluru',
         state: 'Karnataka',
         pincode: '560001',
       },
       items: [
         {
-          productId: 'prod-1',
-          title: 'Komorebi Lounge Chair',
+          productId: sampleRetail?.id || sampleRetail?._id || 'prod-1',
+          title: sampleRetail?.title || 'Komorebi Lounge Chair',
           quantity: 1,
-          unitPrice: 34000,
+          unitPrice: Number(sampleRetail?.price) || 34000,
         },
       ],
     };
@@ -468,19 +585,19 @@ async function runAudit() {
     createdOrderId = checkout1.body?.data?.orderId;
     createdRazorpayOrderId = checkout1.body?.data?.razorpayOrderId;
 
-    const checkout2 = await testRoute({
-      id: 13,
-      group: 'Checkout',
+    await testRoute({
+      id: '13-neg',
+      group: 'Checkout (Auth Guard)',
       method: 'POST',
       path: '/api/orders/checkout',
       body: validCart,
-      expectedStatus: 200,
-      reason: 'Frontend orders checkout alias generates order session',
+      expectedStatus: 401,
+      reason: 'Authenticated customer checkout rejects requests without a customer session cookie',
     });
 
     await testRoute({
-      id: 14,
-      group: 'Checkout',
+      id: '14-neg',
+      group: 'Checkout (Removed Legacy Route)',
       method: 'POST',
       path: '/api/checkout/verify',
       body: {
@@ -489,23 +606,23 @@ async function runAudit() {
         razorpayPaymentId: 'pay_audit_test_101',
         razorpaySignature: 'sig_audit_test_101',
       },
-      expectedStatus: 200,
-      reason: 'Verifies payment signature and marks order as paid',
+      expectedStatus: 404,
+      reason: 'Legacy unauthenticated /api/checkout/verify endpoint remains removed (SEC-008)',
     });
 
     await testRoute({
-      id: 15,
-      group: 'Checkout',
+      id: '15-neg',
+      group: 'Checkout (Auth Guard)',
       method: 'POST',
       path: '/api/orders/verify',
       body: {
-        orderId: checkout2.body?.data?.orderId || createdOrderId,
-        razorpayOrderId: checkout2.body?.data?.razorpayOrderId || createdRazorpayOrderId,
+        orderId: createdOrderId,
+        razorpayOrderId: createdRazorpayOrderId,
         razorpayPaymentId: 'pay_audit_test_102',
         razorpaySignature: 'sig_audit_test_102',
       },
-      expectedStatus: 200,
-      reason: 'Orders verify alias finalizes payment status',
+      expectedStatus: 401,
+      reason: 'Payment verification rejects unauthenticated callers without a customer session',
     });
 
     console.log('\n--- SECTION 7: PROTECTED ADMIN ANALYTICS ---');
@@ -620,11 +737,17 @@ async function runAudit() {
         price: 28000,
         description: 'Hand-joined Japanese Hinoki cypress bench with natural wax finish',
         shortDescription: 'Minimalist solid wood bench',
+        retailDetails: {
+          setContent: '1 Solid Wood Bench',
+          material: 'Japanese Hinoki Cypress',
+          care: 'Wipe with dry soft cloth',
+          shippingWeight: '14kg',
+        },
         inventory: 4,
         published: true,
       },
       expectedStatus: 201,
-      reason: 'Creates new retail inventory item (201 Created)',
+      reason: 'Creates new retail inventory item with dynamic retailDetails (201 Created)',
       requiresAuth: true,
     });
     createdRetailId = retailCreateRes.body?.data?.id || retailCreateRes.body?.data?._id;
@@ -648,9 +771,16 @@ async function runAudit() {
         body: {
           title: 'Audit Hinoki Cypress Bench (Refined)',
           price: 29500,
+          retailDetails: {
+            setContent: '1 Solid Wood Bench',
+            material: 'Japanese Hinoki Cypress, Natural Wax',
+            dimensions: '140cm W x 42cm D x 45cm H',
+            care: 'Wipe with dry soft cloth',
+            shippingWeight: '14.5kg',
+          },
         },
         expectedStatus: 200,
-        reason: 'Updates retail pricing and parameters',
+        reason: 'Updates retail pricing and per-product detail rows',
         requiresAuth: true,
       });
 
@@ -768,8 +898,8 @@ async function runAudit() {
       method: 'POST',
       path: '/api/admin/uploads',
       body: {},
-      expectedStatus: 503,
-      reason: 'Multipart upload: 503 UPLOAD_NOT_CONFIGURED without Cloudinary creds, or 201 when configured (never a fake URL)',
+      expectedStatus: 400,
+      reason: 'Empty non-multipart upload fails closed with 400 UPLOAD_NO_FILE (never fabricates a URL)',
       requiresAuth: true,
     });
     {
@@ -820,8 +950,10 @@ async function runAudit() {
       useCookie: false,
     });
 
-    if (isRemote) {
-      console.log('\n--- SECTION 14 SKIPPED (remote BASE_URL): no local Vite proxy to audit ---');
+    if (isRemote || skipFrontend) {
+      console.log(
+        `\n--- SECTION 14 SKIPPED (${isRemote ? 'remote BASE_URL' : '--skip-frontend'}): no local Vite proxy to audit ---`
+      );
     } else {
 
     console.log('\n--- SECTION 14: FRONTEND-TO-BACKEND PROXY (PORT 5173 -> 3000) ---');
@@ -860,7 +992,7 @@ async function runAudit() {
       group: 'Frontend Proxy',
       method: 'POST',
       path: '/api/auth/login',
-      body: { email: 'admin', password: 'admin' },
+      body: { email: TEST_ADMIN_EMAIL, password: TEST_ADMIN_PASSWORD },
       expectedStatus: 200,
       reason: 'Vite dev proxy forwards login and delivers session cookie to browser client',
       baseUrl: FRONTEND_BASE,

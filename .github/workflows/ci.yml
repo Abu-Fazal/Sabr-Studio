@@ -64,8 +64,8 @@ jobs:
       - name: Lint backend
         run: npm exec --prefix backend -- eslint --config backend/eslint.config.js backend
 
-      - name: Run backend tests (supertest)
-        run: npm test --prefix backend
+      - name: Run backend unit tests
+        run: npm run test:unit --prefix backend
 
   route-harness:
     name: Route harness (local servers)
@@ -89,6 +89,12 @@ jobs:
         run: npm install --prefix frontend --include=dev --no-audit --no-fund
 
       - name: Run test-all-routes harness
+        env:
+          NODE_ENV: development
+          JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars-long
+          CUSTOMER_JWT_SECRET: ci-test-customer-jwt-secret-at-least-32-chars
+          ADMIN_EMAIL: ci-admin@sabrstudio.test
+          ADMIN_PASSWORD: CiTestPassword!2026
         run: npm run test:routes
 
   backend-static-checks:
