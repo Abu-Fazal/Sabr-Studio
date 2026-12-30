@@ -15,6 +15,34 @@ const handleValidationErrors = (req, res, next) => {
   next();
 };
 
+const RETAIL_DETAIL_KEYS = [
+  'setContent',
+  'material',
+  'features',
+  'fit',
+  'threadCount',
+  'dimensions',
+  'care',
+  'shippingWeight',
+];
+
+const validateRetailDetails = (val) => {
+  if (val === null || val === undefined) return true;
+  if (typeof val !== 'object' || Array.isArray(val)) {
+    throw new Error('Product detail rows must be an object');
+  }
+  for (const key of RETAIL_DETAIL_KEYS) {
+    if (val[key] === undefined || val[key] === null) continue;
+    if (typeof val[key] !== 'string') {
+      throw new Error(`Product detail "${key}" must be a string`);
+    }
+    if (val[key].length > 500) {
+      throw new Error(`Product detail "${key}" must be 500 characters or fewer`);
+    }
+  }
+  return true;
+};
+
 export const createRetailValidator = [
   body('title')
     .trim()
@@ -35,7 +63,7 @@ export const createRetailValidator = [
     .isString()
     .isLength({ max: 40 })
     .withMessage('Card offer label must be 40 characters or fewer'),
-  body('retailDetails').optional().isObject(),
+  body('retailDetails').optional({ nullable: true }).custom(validateRetailDetails),
   body('description')
     .trim()
     .notEmpty()
@@ -90,7 +118,7 @@ export const updateRetailValidator = [
     .isString()
     .isLength({ max: 40 })
     .withMessage('Card offer label must be 40 characters or fewer'),
-  body('retailDetails').optional().isObject(),
+  body('retailDetails').optional({ nullable: true }).custom(validateRetailDetails),
   body('description')
     .optional()
     .trim()
