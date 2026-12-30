@@ -30,7 +30,12 @@ const RETAIL_DETAIL_FIELDS = [
 function normalizeRetailDetails(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   return Object.fromEntries(
-    RETAIL_DETAIL_FIELDS.map((key) => [key, String(source[key] || '').trim()])
+    RETAIL_DETAIL_FIELDS.map((key) => [
+      key,
+      String(source[key] ?? '')
+        .replace(/\r\n/g, '\n')
+        .trim(),
+    ])
   );
 }
 

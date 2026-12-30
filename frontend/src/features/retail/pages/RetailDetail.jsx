@@ -11,28 +11,7 @@ import Skeleton from '../../../shared/components/Skeleton';
 import NotFoundState from '../../../shared/components/NotFoundState';
 import ErrorState from '../../../shared/components/ErrorState';
 import Seo from '../../../shared/components/Seo';
-
-const DEFAULT_RETAIL_DETAILS = {
-  setContent: '1 Bedsheet & 2 Pillow Covers',
-  material: '100% Cotton',
-  features: 'Shrink resistant, Color-fade resistant',
-  fit: 'King Fitted',
-  threadCount: '186 TC, Twill weave',
-  dimensions: 'Bedsheet: 1.83m x 1.99m (72” x 78”)\nPillow Cover: 69cm x 46cm (27” x 17”)',
-  care: 'Machine washable',
-  shippingWeight: '1.2kg',
-};
-
-const RETAIL_DETAIL_ROWS = [
-  ['Set content', 'setContent'],
-  ['Material', 'material'],
-  ['Features', 'features'],
-  ['Fit', 'fit'],
-  ['Thread count', 'threadCount'],
-  ['Dimensions', 'dimensions'],
-  ['Care', 'care'],
-  ['Shipping weight', 'shippingWeight'],
-];
+import { getVisibleRetailDetailRows } from '../constants/retailDetails';
 
 export const RetailDetail = () => {
   const { slug } = useParams();
@@ -131,7 +110,7 @@ export const RetailDetail = () => {
   }
 
   const isOutOfStock = product.inStock === false || product.stock === 0;
-  const retailDetails = { ...DEFAULT_RETAIL_DETAILS, ...(product.retailDetails || {}) };
+  const detailRows = getVisibleRetailDetailRows(product);
   const imageGallery =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
@@ -259,22 +238,28 @@ export const RetailDetail = () => {
                 </p>
               </div>
 
-              {/* Reference style product details */}
-              <div className="overflow-hidden rounded-[18px] border border-border bg-white">
-                {RETAIL_DETAIL_ROWS.map(([label, key], index) => (
-                  <div
-                    key={key}
-                    className={`px-5 py-4 sm:px-6 sm:py-5 ${index ? 'border-t border-border' : ''}`}
-                  >
-                    <h2 className="font-inter text-lg font-normal leading-snug text-muted sm:text-xl">
-                      {label}
-                    </h2>
-                    <p className="mt-1.5 whitespace-pre-line font-inter text-base font-semibold leading-snug text-ink sm:text-lg">
-                      {retailDetails[key] || DEFAULT_RETAIL_DETAILS[key]}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              {/* Dynamic per-product detail rows (rendered on /retail/:slug) */}
+              {detailRows.length > 0 ? (
+                <div className="overflow-hidden rounded-[18px] border border-border bg-white">
+                  {detailRows.map(({ label, key, value }, index) => (
+                    <div
+                      key={key}
+                      className={`px-5 py-4 sm:px-6 sm:py-5 ${index ? 'border-t border-border' : ''}`}
+                    >
+                      <h2 className="font-inter text-lg font-normal leading-snug text-muted sm:text-xl">
+                        {label}
+                      </h2>
+                      <p className="mt-1.5 whitespace-pre-line font-inter text-base font-semibold leading-snug text-ink sm:text-lg">
+                        {value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : product.description ? (
+                <div className="font-inter text-sm sm:text-base text-muted leading-relaxed">
+                  <p>{product.description}</p>
+                </div>
+              ) : null}
 
               {/* Quantity Selector & Action Buttons */}
               <div className="space-y-4 pt-2">

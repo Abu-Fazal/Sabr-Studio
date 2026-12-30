@@ -29,6 +29,12 @@ import TextInput from '../../../shared/components/TextInput';
 import TextArea from '../../../shared/components/TextArea';
 import Select from '../../../shared/components/Select';
 import Seo from '../../../shared/components/Seo';
+import {
+  RETAIL_DETAIL_FIELDS,
+  createEmptyRetailDetails,
+  getRetailDetailsForForm,
+  sanitizeRetailDetailsPayload,
+} from '../../retail/constants/retailDetails';
 
 export const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -66,6 +72,9 @@ export const AdminDashboard = () => {
     onEscape: () => {
       setProjectModalOpen(false);
       setRetailModalOpen(false);
+      setEditingRetailId(null);
+      setUploadError('');
+      setUploadProgress(0);
       setViewEnquiryModal(null);
     },
   });
@@ -100,23 +109,14 @@ export const AdminDashboard = () => {
     description: '',
   });
 
-  const emptyRetailForm = {
+  const createEmptyRetailForm = () => ({
     title: '',
     category: 'Chair',
     customCategory: '',
     price: '',
     compareAtPrice: '',
     cardOfferLabel: '',
-    retailDetails: {
-      setContent: '1 Bedsheet & 2 Pillow Covers',
-      material: '100% Cotton',
-      features: 'Shrink resistant, Color-fade resistant',
-      fit: 'King Fitted',
-      threadCount: '186 TC, Twill weave',
-      dimensions: 'Bedsheet: 1.83m x 1.99m (72” x 78”)\nPillow Cover: 69cm x 46cm (27” x 17”)',
-      care: 'Machine washable',
-      shippingWeight: '1.2kg',
-    },
+    retailDetails: createEmptyRetailDetails(),
     image: '',
     imagePublicId: '',
     description: '',
@@ -124,9 +124,9 @@ export const AdminDashboard = () => {
     materials: '',
     inStock: true,
     published: true,
-  };
+  });
 
-  const [retailForm, setRetailForm] = useState(emptyRetailForm);
+  const [retailForm, setRetailForm] = useState(createEmptyRetailForm);
 
   const getRecordId = (record) =>
     record?.id || record?._id?.toString?.() || record?._id || record?.orderNumber;
@@ -233,9 +233,19 @@ export const AdminDashboard = () => {
     });
   };
 
+  const closeRetailModal = () => {
+    setRetailModalOpen(false);
+    setEditingRetailId(null);
+    setUploadError('');
+    setUploadProgress(0);
+    setRetailForm(createEmptyRetailForm());
+  };
+
   const openCreateRetailModal = () => {
     setEditingRetailId(null);
-    setRetailForm(emptyRetailForm);
+    setUploadError('');
+    setUploadProgress(0);
+    setRetailForm(createEmptyRetailForm());
     setRetailModalOpen(true);
   };
 
@@ -243,19 +253,21 @@ export const AdminDashboard = () => {
     const id = getItemId(item);
     if (!id) return;
     setEditingRetailId(id);
-    const cat = item.category || 'Chair';
-    const isStandardCat = ['Chair', 'Table', 'Lighting', 'Storage', 'Sofa', 'Decor', 'Objects', 'Chairs', 'Tables', 'Sofas'].includes(cat);
+    setUploadError('');
+    setUploadProgress(0);
+    const cat = String(item.category || 'Chair').trim();
+    const matchedCat = mergedCats.find((c) => c.toLowerCase() === cat.toLowerCase());
     setRetailForm({
       title: item.title || '',
-      category: isStandardCat ? cat : '__custom__',
-      customCategory: isStandardCat ? '' : cat,
+      category: matchedCat || '__custom__',
+      customCategory: matchedCat ? '' : cat,
       price: item.price !== undefined && item.price !== null ? item.price : '',
-      compareAtPrice: item.compareAtPrice !== undefined && item.compareAtPrice !== null ? item.compareAtPrice : '',
+      compareAtPrice:
+        item.compareAtPrice !== undefined && item.compareAtPrice !== null
+          ? item.compareAtPrice
+          : '',
       cardOfferLabel: item.cardOfferLabel || '',
-      retailDetails: {
-        ...emptyRetailForm.retailDetails,
-        ...(item.retailDetails || {}),
-      },
+      retailDetails: getRetailDetailsForForm(item),
       image: item.image || (Array.isArray(item.images) && item.images[0]?.url) || '',
       imagePublicId:
         item.imagePublicId || (Array.isArray(item.images) && item.images[0]?.publicId) || '',
@@ -291,6 +303,8 @@ export const AdminDashboard = () => {
         : retailForm.category
     )?.trim() || 'Chair';
 
+    const cleanRetailDetails = sanitizeRetailDetailsPayload(retailForm.retailDetails);
+
     const payload = {
       title: retailForm.title.trim(),
       category: finalCategory,
@@ -298,17 +312,15 @@ export const AdminDashboard = () => {
       compareAtPrice:
         retailForm.compareAtPrice === '' ? null : Number(retailForm.compareAtPrice),
       cardOfferLabel: retailForm.cardOfferLabel?.trim() || '',
-      retailDetails: Object.fromEntries(
-        Object.entries(retailForm.retailDetails).map(([key, value]) => [key, value.trim()])
-      ),
+      retailDetails: cleanRetailDetails,
       description: retailForm.description.trim(),
       image: retailForm.image?.trim() || '',
       imagePublicId: retailForm.imagePublicId?.trim() || '',
       images: retailForm.image?.trim()
         ? [{ url: retailForm.image.trim(), publicId: retailForm.imagePublicId?.trim() || '' }]
         : [],
-      dimensions: retailForm.dimensions?.trim() || '',
-      materials: retailForm.materials?.trim() || '',
+      dimensions: cleanRetailDetails.dimensions,
+      materials: cleanRetailDetails.material,
       inStock: Boolean(retailForm.inStock),
       availability: Boolean(retailForm.inStock),
       published: Boolean(retailForm.published),
@@ -346,9 +358,7 @@ export const AdminDashboard = () => {
       }
       // Keep the DB-driven category list in sync after a successful save.
       await loadCategories();
-      setRetailModalOpen(false);
-      setEditingRetailId(null);
-      setRetailForm(emptyRetailForm);
+      closeRetailModal();
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to save retail edition.';
       window.alert(msg);
@@ -754,41 +764,6 @@ export const AdminDashboard = () => {
                     onClick={handleCreateCategory}
                   />
                 </div>
-
-                <div className="space-y-3 border-t border-border/60 pt-4">
-                  <p className="font-inter text-xs font-semibold uppercase tracking-wider text-ink">
-                    Product detail rows
-                  </p>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {[
-                      ['setContent', 'Set content'],
-                      ['material', 'Material'],
-                      ['features', 'Features'],
-                      ['fit', 'Fit'],
-                      ['threadCount', 'Thread count'],
-                      ['dimensions', 'Dimensions'],
-                      ['care', 'Care'],
-                      ['shippingWeight', 'Shipping weight'],
-                    ].map(([key, label]) => (
-                      <TextInput
-                        key={key}
-                        id={`ret-detail-${key}`}
-                        label={label}
-                        value={retailForm.retailDetails[key]}
-                        onChange={(e) =>
-                          setRetailForm({
-                            ...retailForm,
-                            retailDetails: {
-                              ...retailForm.retailDetails,
-                              [key]: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder={`${label} shown on the product page`}
-                      />
-                    ))}
-                  </div>
-                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1187,18 +1162,14 @@ export const AdminDashboard = () => {
       {/* Modal: Add / Edit Retail Item */}
       {retailModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="bg-white border border-border rounded-md p-6 sm:p-8 max-w-lg w-full space-y-6 max-h-[90vh] overflow-y-auto overscroll-contain" data-lenis-prevent>
+            <div className="bg-white border border-border rounded-md p-6 sm:p-8 max-w-2xl w-full space-y-6 max-h-[90vh] overflow-y-auto overscroll-contain" data-lenis-prevent>
               <div className="flex justify-between items-center">
                 <h3 className="font-abhaya text-2xl font-medium text-ink">
                   {editingRetailId ? 'Edit Bespoke Retail Edition' : 'Add Bespoke Retail Edition'}
                 </h3>
                 <button
                   type="button"
-                  onClick={() => {
-                    setRetailModalOpen(false);
-                    setEditingRetailId(null);
-                    setRetailForm(emptyRetailForm);
-                  }}
+                  onClick={closeRetailModal}
                   className="p-1 text-muted hover:text-ink"
                 >
                   <LuX className="w-5 h-5" />
@@ -1335,23 +1306,6 @@ export const AdminDashboard = () => {
                   ) : null}
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <TextInput
-                    id="ret-dimensions"
-                    label="Dimensions"
-                    value={retailForm.dimensions}
-                    onChange={(e) => setRetailForm({ ...retailForm, dimensions: e.target.value })}
-                    placeholder="600mm W × 580mm D × 740mm H"
-                  />
-                  <TextInput
-                    id="ret-materials"
-                    label="Materials"
-                    value={retailForm.materials}
-                    onChange={(e) => setRetailForm({ ...retailForm, materials: e.target.value })}
-                    placeholder="Solid Ash timber, Belgian linen"
-                  />
-                </div>
-
                 <TextArea
                   id="ret-desc"
                   label="Description"
@@ -1361,6 +1315,56 @@ export const AdminDashboard = () => {
                   onChange={(e) => setRetailForm({ ...retailForm, description: e.target.value })}
                   placeholder="Describe craftsmanship, materiality, and finish..."
                 />
+
+                {/* Dynamic Product Detail Rows — saved per product, rendered on /retail/:slug */}
+                <div className="space-y-3 border-t border-border/60 pt-4">
+                  <div>
+                    <p className="font-inter text-xs font-semibold uppercase tracking-wider text-ink">
+                      Product detail rows
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Shown on this product&apos;s detail page. Leave any field blank to hide that row.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {RETAIL_DETAIL_FIELDS.map(({ key, label, placeholder, multiline, fullWidth }) => {
+                      const fieldValue = retailForm.retailDetails?.[key] ?? '';
+                      const handleDetailChange = (e) => {
+                        const nextVal = e.target.value;
+                        setRetailForm((prev) => ({
+                          ...prev,
+                          retailDetails: {
+                            ...prev.retailDetails,
+                            [key]: nextVal,
+                          },
+                        }));
+                      };
+
+                      return multiline ? (
+                        <TextArea
+                          key={key}
+                          id={`ret-detail-${key}`}
+                          label={label}
+                          rows={2}
+                          value={fieldValue}
+                          onChange={handleDetailChange}
+                          placeholder={placeholder}
+                          className={fullWidth ? 'sm:col-span-2' : ''}
+                        />
+                      ) : (
+                        <TextInput
+                          key={key}
+                          id={`ret-detail-${key}`}
+                          label={label}
+                          value={fieldValue}
+                          onChange={handleDetailChange}
+                          placeholder={placeholder}
+                          className={fullWidth ? 'sm:col-span-2' : ''}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-6 pt-1 border-t border-border/60">
                   <label className="flex items-center space-x-2 text-xs text-ink cursor-pointer">
@@ -1390,11 +1394,7 @@ export const AdminDashboard = () => {
                     type="button"
                     variant="Secondary-Outline"
                     label="Cancel"
-                    onClick={() => {
-                      setRetailModalOpen(false);
-                      setEditingRetailId(null);
-                      setRetailForm(emptyRetailForm);
-                    }}
+                    onClick={closeRetailModal}
                   />
                   <Button
                     type="submit"
