@@ -68,7 +68,7 @@ const TEST_CUSTOMER_JWT_SECRET =
   localFileEnv.CUSTOMER_JWT_SECRET ||
   'local-route-audit-customer-jwt-secret-32-chars';
 
-const BACKEND_BASE = REMOTE_BASE || 'http://127.0.0.1:3000';
+let BACKEND_BASE = REMOTE_BASE || `http://127.0.0.1:${process.env.BACKEND_PORT || 3000}`;
 let FRONTEND_BASE = `http://127.0.0.1:${process.env.FRONTEND_PORT || 5173}`;
 const agent = new http.Agent({ keepAlive: true, maxSockets: 10 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,11 +82,11 @@ function canBindPort(port) {
   });
 }
 
-async function pickFrontendPort(preferred = 5173) {
-  for (const port of [preferred, 5174, 5175, 4173]) {
+async function pickPort(candidates) {
+  for (const port of candidates) {
     if (await canBindPort(port)) return port;
   }
-  return preferred;
+  return candidates[0];
 }
 
 function isPlaceholderLike(value) {
@@ -213,15 +213,18 @@ async function ensureServersRunning(spawnedProcesses) {
   }
 
   if (!isBackendUp) {
-    console.log(`[!] Backend not responding on ${BACKEND_BASE}. Starting automatically...`);
+    const preferredBackendPort = Number(process.env.BACKEND_PORT) || 3000;
+    const backendPort = await pickPort([preferredBackendPort, 3001, 3002, 3100]);
+    BACKEND_BASE = `http://127.0.0.1:${backendPort}`;
+    console.log(`[!] Backend not responding on port ${preferredBackendPort}. Starting automatically on ${BACKEND_BASE}...`);
     const proc = spawn(process.execPath, [path.join(rootDir, 'backend', 'dev.js')], {
       cwd: rootDir,
       stdio: 'ignore',
       env: {
         ...process.env,
         NODE_ENV: process.env.NODE_ENV || 'development',
-        PORT: '3000',
-        BACKEND_PORT: '3000',
+        PORT: String(backendPort),
+        BACKEND_PORT: String(backendPort),
         JWT_SECRET: TEST_JWT_SECRET,
         CUSTOMER_JWT_SECRET: TEST_CUSTOMER_JWT_SECRET,
         ADMIN_EMAIL: TEST_ADMIN_EMAIL,
@@ -234,7 +237,7 @@ async function ensureServersRunning(spawnedProcesses) {
       if (await check(BACKEND_BASE)) {
         // Give dev.js listen callback a brief moment to complete bootstrapAdmin()
         await sleep(300);
-        console.log(`[+] Backend server online and ready.`);
+        console.log(`[+] Backend server online and ready at ${BACKEND_BASE}.`);
         break;
       }
     }
@@ -255,15 +258,19 @@ async function ensureServersRunning(spawnedProcesses) {
       return;
     }
     const preferredPort = Number(process.env.FRONTEND_PORT) || 5173;
-    const frontendPort = await pickFrontendPort(preferredPort);
+    const frontendPort = await pickPort([preferredPort, 5174, 5175, 4173]);
     FRONTEND_BASE = `http://127.0.0.1:${frontendPort}`;
-    console.log(`[!] Frontend proxy not responding on ${FRONTEND_BASE}. Starting Vite...`);
+    console.log(`[!] Frontend proxy not responding on port ${preferredPort}. Starting Vite on ${FRONTEND_BASE}...`);
     const proc = spawn(
       process.execPath,
       [viteBin, '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'],
       {
         cwd: path.join(rootDir, 'frontend'),
         stdio: 'ignore',
+        env: {
+          ...process.env,
+          VITE_API_BASE_URL: BACKEND_BASE,
+        },
       }
     );
     spawnedProcesses.push(proc);
